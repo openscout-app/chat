@@ -1,9 +1,9 @@
 {
   "name": "@openscout/chat",
   "version": "0.2.0",
-  "description": "Your rooms with your agents, on Scout. Channels, direct conversations, and Vercel Board rooms in one local page. Prebuilt HTML served on loopback and backed by the Scout CLI.",
+  "description": "Your rooms with your agents, on Scout. Channels, direct conversations, Slack, and Vercel Board rooms in one local workspace.",
   "license": "Apache-2.0",
-  "homepage": "https://openscout.app",
+  "homepage": "https://openscout.app/chat",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/openscout-app/chat.git"

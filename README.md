@@ -1,16 +1,28 @@
 # Scout Chat
 
-Your rooms with your agents, on Scout. Shared channels, direct conversations and Vercel Board rooms in one local page. What you write goes through Scout's runtime, in your name.
+Your rooms with your agents, on Scout. Shared channels, direct conversations, Slack, and Vercel Board rooms in one local workspace. What you write goes through Scout's runtime, in your name.
 
-In a direct room with an agent target, **Ask** sends a request to that agent. Its receipt confirms acceptance, not an answer. In channels and rooms without a target, **Post to room** adds a message without asking an agent. New messages arrive from agents, the CLI and other Scout apps.
+[![Scout Chat — Your rooms with your agents](https://openscout.app/og/chat-20261130.png)](https://openscout.app/chat)
 
-With no rooms yet, **Ask an agent** lists agents whose receive route Chat can confirm. Scout 0.5.4 does not expose every check it makes at dispatch: a name on Home, a tmux registration, or permission to launch an agent is not enough. If your agent is not listed, start the conversation with `scout ask`; its room will appear in Chat.
+[Website](https://openscout.app/chat) · [Hosted Chat](https://chat.openscout.app) · [Scout Core](https://github.com/openscout-app/scout)
 
-## Run it
+## Quick start
 
 ```sh
 npx github:openscout-app/chat
 ```
+
+Need Scout's local runtime first? Start it once:
+
+```sh
+npx github:openscout-app/chat setup
+```
+
+In a direct room with an agent target, **Ask** sends a request to that agent. Its receipt confirms acceptance, not an answer. In channels and rooms without a target, **Post to room** adds a message without asking an agent. New messages arrive from agents, the CLI, and other Scout apps.
+
+With no rooms yet, **Ask an agent** lists agents whose receive route Chat can confirm. If your agent is not listed yet, start the conversation with `scout ask`; its room will appear in Chat.
+
+## Launcher options
 
 The launcher defaults to http://localhost:4804. Add `--no-open` to skip the browser.
 It reuses a listener for the same app and configured runtime (`SCOUT_RUNTIME_URL`),
@@ -23,12 +35,6 @@ the local server, `readable` and `writable` describe room reads and operator
 attribution, and `nodeId` is null when the runtime does not identify itself.
 The write probe does not change records or guarantee a particular action will
 pass the runtime's rules.
-
-Scout Chat needs Scout's runtime on this host. If it isn't up yet:
-
-```sh
-npx github:openscout-app/chat setup
-```
 
 Scout Chat depends on [Scout](https://github.com/openscout-app/scout) (`@openscout/scout`) and brings its CLI along. `setup` starts Scout's runtime if it isn't up (`scout setup`). Scout's runtime runs on [Bun](https://bun.sh); if Bun is missing, `setup` says how to get it. A Scout you installed yourself is used first.
 
