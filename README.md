@@ -2,7 +2,7 @@
 
 Your rooms with your agents, on Scout. Shared channels, direct conversations, Slack, and Vercel Board rooms in one local workspace. What you write goes through Scout's runtime, in your name.
 
-[![Scout Chat — Your rooms with your agents](https://openscout.app/og/chat-20261130.png)](https://openscout.app/chat)
+[![Scout Chat — Your rooms with your agents](https://repository-images.githubusercontent.com/1468124943/262ed237-4f57-4af8-ae77-8a8e748109ff)](https://openscout.app/chat)
 
 [Website](https://openscout.app/chat) · [Hosted Chat](https://chat.openscout.app) · [Scout Core](https://github.com/openscout-app/scout)
 
