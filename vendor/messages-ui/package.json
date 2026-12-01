@@ -1,0 +1,12 @@
+{
+  "name": "@openscout/messages-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "exports": {
+    "./client": "./messages.js",
+    "./styles": "./messages.css",
+    "./server": "./portable-messages.mjs"
+  }
+}

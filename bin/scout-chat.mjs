@@ -1,59 +1,65 @@
 #!/usr/bin/env node
-// npx github:openscout-app/chat [--port 4804] [--no-open]       start Scout Chat and open it
-// npx github:openscout-app/chat setup                            start Scout's runtime if it isn't up
-// npx github:openscout-app/chat connect board --team <team> --credential <ref>
-// npx github:openscout-app/chat connect slack --project <path>
-// npx github:openscout-app/chat status
-import { execFile } from "node:child_process";
+// bunx github:openscout-app/chat [--port 4804] [--no-open] [--no-vercel] [--slack] [--no-setup]
+// bunx github:openscout-app/chat setup
+// bunx github:openscout-app/chat connect board --team <team> --credential <ref>
+// bunx github:openscout-app/chat connect slack --project <path>
+// bunx github:openscout-app/chat status
+import { execFile, spawn } from "node:child_process";
 import { findBun, integrations, scoutSetup } from "../server/integrations.mjs";
 
 const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const HELP = `Usage:
-  scout-chat [--port <n>] [--no-open]
+  scout-chat [--port <n>] [--no-open] [--no-vercel] [--slack] [--no-setup]
       Your rooms with your agents, at http://localhost:4804: channels, direct conversations, and
-      the rooms Scout keeps for a Vercel Board. What you write goes through Scout's runtime, in your
-      name.
+      Vercel Board rooms. Automatically starts Scout's local runtime if it isn't up yet.
 
   scout-chat setup
-      Start Scout's runtime on this host if it isn't up (scout setup). Scout comes with Scout Chat;
-      its runtime runs on Bun.
+      Start Scout's runtime on this host if it isn't up (scout setup).
 
   scout-chat connect board (--team <team ID or slug> | --url <Board API URL>) --credential secret_cli:<entry> [--board <name>]
-      Follow a Vercel Board. Each Board channel becomes a room here; a task you claim for an agent
-      becomes an ask, and its answer goes back to the Board. Store the Vercel token first with
-      secret set <entry>; the token itself is never passed on the command line.
+      Follow a Vercel Board. Each Board channel becomes a room here; store the Vercel token first
+      with \`secret set <entry>\` (the token itself is never passed on the command line).
 
   scout-chat connect slack --project <path> [--agent <id>]
-      Start Slack setup for a project's agent: prints the Slack app manifest and the next steps.
-      Mentions and DMs then reach that agent, and each Slack thread stays one conversation.
+      Start Slack setup for a project's agent.
 
   scout-chat status
       Is the runtime up, can Chat post in your name, and which connections exist.`;
+
 if (args.includes("--help") || args.includes("-h")) { console.log(HELP); process.exit(0); }
 const fail = (m) => { console.error(`scout-chat: ${m}`); process.exit(1); };
 
 const rt = await import("../server/runtime.mjs");
+const explicitRuntime = Boolean(process.env.SCOUT_RUNTIME_URL || process.env.OPENSCOUT_BROKER_URL);
+process.env.SCOUT_RUNTIME_URL = await rt.launchRuntimeUrl();
 
-async function setup() {
-  if (await rt.up()) { console.log("Scout's runtime is up on this host."); return true; }
+async function ensureRuntime({ quietIfUp = false } = {}) {
+  if (await rt.up()) {
+    if (!quietIfUp) console.log("Scout's runtime is up on this host.");
+    return true;
+  }
   if (!findBun()) {
     console.log("Scout's runtime runs on Bun, which isn't on this host.\n" +
       "Install Bun (curl -fsSL https://bun.sh/install | bash), then run this again.");
     return false;
   }
-  console.log("Starting Scout: scout setup");
-  if (scoutSetup() !== 0) { console.log("\nscout setup didn't finish. Run scout doctor to see why."); return false; }
+  console.log("Starting Scout's local runtime (scout setup)…");
+  if (scoutSetup() !== 0) {
+    console.log("\nscout setup didn't finish. Run `scout doctor` to see why.");
+    return false;
+  }
+  process.env.SCOUT_RUNTIME_URL = await rt.launchRuntimeUrl();
   return rt.up();
 }
 
 if (args[0] === "setup" || args[0] === "init") {
-  process.exit((await setup()) ? 0 : 1);
+  process.exit((await ensureRuntime()) ? 0 : 1);
 }
 
 if (args[0] === "status") {
   const status = await rt.readiness();
-  console.log(`Runtime:  ${status.runtime ? `up at ${status.runtime}` : "not answering (scout-chat setup starts it)"}`);
+  console.log(`Runtime:  ${status.runtime ? `up at ${status.runtime}` : "not answering (starts automatically on launch)"}`);
   console.log(`Posting:  ${status.canPost ? "in your name" : `off: ${status.why}`}`);
   const { board, slack } = await integrations.status();
   console.log(`Board:    ${board.message || "available on this host"}`);
@@ -77,16 +83,40 @@ if (args[0] === "connect") {
 
 if (args[0] && !args[0].startsWith("-")) fail(`no command ${args[0]}. See scout-chat --help.`);
 
+// The shared Messages server uses the same Bun runtime as Scout.
+if (!process.versions.bun) {
+  const bun = findBun();
+  if (!bun) fail("Install Bun from https://bun.sh, then run Scout Chat again.");
+  const child = spawn(bun, process.argv.slice(1), { stdio: "inherit" });
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+  child.on("error", (error) => fail(error.message));
+  child.on("exit", (code, signal) => process.exit(code ?? (signal === "SIGINT" ? 130 : 143)));
+  await new Promise(() => {});
+}
+
+// Zero-setup default: start the local Scout runtime automatically if it isn't answering yet.
+if (!args.includes("--no-setup") && !explicitRuntime && !(await rt.up())) {
+  await ensureRuntime({ quietIfUp: true });
+}
+
+const features = {
+  vercelBoard: !args.includes("--no-vercel"),
+  slack: args.includes("--slack"),
+};
+
 // Pin the runtime selected at launch so reuse and subsequent API calls agree.
-process.env.SCOUT_RUNTIME_URL = rt.runtimeUrl();
+process.env.OPENSCOUT_BROKER_INTERNAL_URL = process.env.SCOUT_RUNTIME_URL;
 const { serve } = await import("../server/serve.mjs");
 const { portOptions, start } = await import("../server/local.mjs");
 try {
-  const result = await start({ ...portOptions(args, process.env.SCOUT_CHAT_PORT), serve });
+  const result = await start({
+    ...portOptions(args, process.env.SCOUT_CHAT_PORT),
+    serve: (port) => serve(port, { features }),
+  });
   console.log(result.reused ? `Scout Chat is already running at ${result.url}` : `Scout Chat: ${result.url}`);
   if (!args.includes("--no-open") && process.platform === "darwin") execFile("open", [result.url], () => {});
   if (result.reused) process.exit(0);
   const status = await rt.readiness();
-  if (!status.runtime) console.log("Scout's runtime isn't answering yet. Rooms appear once it's up: scout-chat setup starts it.");
+  if (!status.runtime) console.log("Scout's runtime isn't answering yet. Run `scout doctor` to check why.");
   else if (!status.canPost) console.log(`Posting off: ${status.why}.`);
 } catch (e) { fail(e.message); }

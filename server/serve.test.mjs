@@ -99,3 +99,36 @@ test("integration routes enforce the write guard and delegate only valid inputs"
   assert.match(receipt.steps.at(-1), /verify slack-setup/);
   assert.doesNotMatch(JSON.stringify(receipt), /private-output/);
 });
+
+test("thin HTML shell, reusable bundle assets, and feature flags gate routes cleanly", async (t) => {
+  const server = createServer({ port: 0, features: { vercelBoard: false, slack: false } });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
+  const port = server.address().port;
+  const origin = `http://127.0.0.1:${port}`;
+
+  const config = await (await fetch(`${origin}/api/config`)).json();
+  assert.deepEqual(config, { vercelBoard: false, slack: false, connections: false });
+
+  // Disabled integration routes stay 404.
+  assert.equal((await fetch(`${origin}/api/vercel-board/rooms`)).status, 404);
+  assert.equal((await fetch(`${origin}/api/slack/client/status`)).status, 404);
+  assert.equal((await fetch(`${origin}/api/room-connections/status`)).status, 404);
+
+  // Thin HTML page and bundled core UI assets serve 200.
+  for (const [route, expectedType] of [
+    ["/", "text/html"],
+    ["/chats", "text/html"],
+    ["/app.js", "text/javascript"],
+    ["/app.css", "text/css"],
+    ["/messages-ui/messages.js", "text/javascript"],
+    ["/messages-ui/messages.css", "text/css"],
+    ["/scout-ui/frame.js", "text/javascript"],
+    ["/scout-ui/frame.css", "text/css"],
+  ]) {
+    const res = await fetch(`${origin}${route}`);
+    assert.equal(res.status, 200, route);
+    assert.match(res.headers.get("content-type") || "", new RegExp(expectedType));
+    await res.body?.cancel();
+  }
+});

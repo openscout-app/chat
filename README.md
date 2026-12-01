@@ -9,14 +9,12 @@ Your rooms with your agents, on Scout. Shared channels, direct conversations, Sl
 ## Quick start
 
 ```sh
-npx github:openscout-app/chat
+bunx github:openscout-app/chat
 ```
 
-Need Scout's local runtime first? Start it once:
+*(With npm ≤11: `npx github:openscout-app/chat`. On npm 12+, pass `--allow-git=all`.)*
 
-```sh
-npx github:openscout-app/chat setup
-```
+Scout Chat starts Scout's local runtime automatically on first launch if it isn't up yet (pass `--no-setup` to skip). Pass `--no-vercel` to hide Vercel Board or `--slack` to enable Slack routes.
 
 In a direct room with an agent target, **Ask** sends a request to that agent. Its receipt confirms acceptance, not an answer. In channels and rooms without a target, **Post to room** adds a message without asking an agent. New messages arrive from agents, the CLI, and other Scout apps.
 
@@ -24,7 +22,9 @@ With no rooms yet, **Ask an agent** lists agents whose receive route Chat can co
 
 ## Launcher options
 
-The launcher defaults to http://localhost:4804. Add `--no-open` to skip the browser.
+The launcher defaults to http://localhost:4804. Add `--no-open` to skip the browser,
+`--no-vercel` to disable Vercel Board rooms, `--slack` to enable Slack, or `--no-setup`
+to skip automatic runtime startup.
 It reuses a listener for the same app and configured runtime (`SCOUT_RUNTIME_URL`),
 or prints the available URL it chose. With `--port <n>` (or `SCOUT_CHAT_PORT`), it
 uses only that port and reports a collision rather than moving to another one.

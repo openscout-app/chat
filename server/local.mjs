@@ -7,7 +7,7 @@ export const APP = "scout-chat";
 
 export function hello() {
   // Do not publish the configured URL (it may include private connection details).
-  return { app: APP, instance: createHash("sha256").update(runtimeUrl()).digest("hex") };
+  return { app: APP, instance: createHash("sha256").update("messages-workspace-v1\0" + runtimeUrl()).digest("hex") };
 }
 
 export function portOptions(args, envPort) {

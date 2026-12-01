@@ -1,0 +1,13 @@
+html, body, scout-app-shell { height: 100%; margin: 0; }
+scout-app-shell { min-height: 0; }
+#messages { min-width: 0; min-height: 0; overflow: hidden; }
+#connection-notice:empty { display: none; }
+#connection-notice { color: var(--muted); font-size: var(--text-md); }
+#room-picker { width: min(32%, 380px); }
+#room-picker:empty { display: none; }
+#room-picker .scout-top-row-search { position: static; width: 100%; transform: none; color: inherit; cursor: pointer; }
+#room-picker kbd { margin-inline-start: auto; }
+@media (max-width: 720px) {
+  #room-picker { width: 100%; order: 1; }
+  #connection-notice { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+}
