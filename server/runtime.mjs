@@ -13,6 +13,10 @@ import { setTimeout as sleep } from "node:timers/promises";
 export function runtimeUrl() {
   const env = process.env.SCOUT_RUNTIME_URL || process.env.OPENSCOUT_BROKER_URL;
   if (env) return env.replace(/\/+$/, "");
+  return configuredRuntimeUrl();
+}
+
+function configuredRuntimeUrl() {
   try {
     const home = process.env.OPENSCOUT_HOME || path.join(os.homedir(), ".openscout");
     const c = JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8"));
@@ -23,6 +27,35 @@ export function runtimeUrl() {
     }
   } catch {}
   return "http://127.0.0.1:43110";
+}
+
+// A Scout terminal may advertise its public address while its local control
+// endpoint is the reachable one. Always honor an explicit Chat selection.
+export async function launchRuntimeUrl() {
+  const selected = runtimeUrl();
+  const local = configuredRuntimeUrl();
+  if (process.env.SCOUT_RUNTIME_URL || selected === local || await up()) return selected;
+  try {
+    const response = await fetch(new URL("/v1/node", local), { redirect: "error", signal: AbortSignal.timeout(2500) });
+    if (response.ok && (await response.json()).id) return local;
+  } catch {}
+  return selected;
+}
+
+// The shared native reader joins broker history to the selected instance's
+// durable local history. A different broker must never inherit this database.
+export async function sameLocalRuntime() {
+  const selected = runtimeUrl();
+  const configured = configuredRuntimeUrl();
+  const normalize = (base) => new URL(base).origin.replace("://localhost:", "://127.0.0.1:");
+  if (normalize(selected) === normalize(configured)) return true;
+  try {
+    const [chosen, local] = await Promise.all([selected, configured].map(async (base) => {
+      const response = await fetch(new URL("/v1/node", base), { redirect: "error", signal: AbortSignal.timeout(2500) });
+      return response.ok ? (await response.json()).id : null;
+    }));
+    return Boolean(chosen && chosen === local);
+  } catch { return false; }
 }
 
 /** Where `scout setup` keeps the operator attribution key. */

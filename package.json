@@ -1,9 +1,9 @@
 {
   "name": "@openscout/chat",
-  "version": "0.2.0",
-  "description": "Your rooms with your agents, on Scout. Channels, direct conversations, Slack, and Vercel Board rooms in one local workspace.",
+  "version": "0.3.0",
+  "description": "Your rooms with your agents, on Scout. A thin HTML launcher over @openscout/messages-workspace with zero setup.",
   "license": "Apache-2.0",
-  "homepage": "https://openscout.app/chat",
+  "homepage": "https://openscout.app",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/openscout-app/chat.git"
@@ -17,7 +17,8 @@
     "bin",
     "server/*.mjs",
     "!server/*.test.mjs",
-    "dist",
+    "public",
+    "vendor",
     "README.md",
     "LICENSE"
   ],
@@ -25,21 +26,16 @@
     "node": ">=20.11"
   },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
     "start": "node bin/scout-chat.mjs",
-    "test": "node --test server/*.test.mjs",
-    "test:browser": "node --test test/browser.test.mjs"
+    "test": "node --test server/*.test.mjs"
   },
   "dependencies": {
-    "@openscout/scout": "^0.5.4"
+    "@openscout/messages-workspace": "file:vendor/openscout-messages-workspace-0.1.0.tgz",
+    "@openscout/scout": "^0.6.1",
+    "@openscout/workspace-ui": "file:vendor/openscout-workspace-ui-0.1.1.tgz"
   },
-  "devDependencies": {
-    "@vitejs/plugin-react-swc": "^4.3.0",
-    "playwright-core": "1.63.0",
-    "react": "19.2.3",
-    "react-dom": "19.2.3",
-    "scout-app": "github:openscout-app/scout-app#feba9e6",
-    "vite": "^7.0.0"
-  }
+  "bundleDependencies": [
+    "@openscout/messages-workspace",
+    "@openscout/workspace-ui"
+  ]
 }

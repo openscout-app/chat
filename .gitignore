@@ -5,5 +5,6 @@
 # Local dependencies
 node_modules/
 *.tgz
+!vendor/*.tgz
 .DS_Store
 *.log

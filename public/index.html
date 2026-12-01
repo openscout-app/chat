@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scout Chat</title>
+  <link rel="stylesheet" href="/scout-ui/input.css">
+  <link rel="stylesheet" href="/messages-ui/messages.css">
+  <link rel="stylesheet" href="/scout-ui/frame.css">
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+  <script type="module" src="/scout-ui/frame.js"></script>
+</head>
+<body data-scout-theme>
+  <scout-app-shell>
+    <scout-app-frame>
+      <a slot="brand" href="/chats" aria-label="Scout Chat home"><scout-logo product="Chat"></scout-logo></a>
+      <span id="connection-notice" role="status"></span>
+      <div id="room-picker" slot="center"></div>
+    </scout-app-frame>
+    <div id="messages" aria-label="Messages workspace"></div>
+  </scout-app-shell>
+</body>
+</html>

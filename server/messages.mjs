@@ -1,0 +1,82 @@
+// Adapt the loopback HTTP listener to the shared Messages handler. Feature flags
+// mirror the client mount options so disabled integrations stay unmounted.
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import * as rt from "./runtime.mjs";
+
+const channelRead = /^\/api\/channels\/[^/]+\/(?:feed|members|search|questions(?:\/history)?|read-state|messages\/[^/]+\/context)$/;
+const channelWrite = /^\/api\/channels\/[^/]+\/(?:messages|asks|asks\/[^/]+\/cancel|attention|corrections|presence|pins|read-state|reactions(?:\/remove)?|questions\/[^/]+\/respond)$/;
+
+export function messagesRoute(method, path, features = {}) {
+  const enableVercelBoard = features.vercelBoard ?? true;
+  const enableSlack = features.slack ?? false;
+  const enableConnections = features.connections ?? (enableVercelBoard || enableSlack);
+  if (enableConnections && path.startsWith("/api/room-connections/")) return method === "GET" || method === "POST";
+  if (enableSlack && path.startsWith("/api/slack/client/")) return method === "GET" || method === "POST";
+  if (enableSlack && method === "GET" && path === "/slack/oauth/callback") return true;
+  if (enableVercelBoard && method === "GET" && /^\/api\/vercel-board\/(?:rooms|room|session-reply)$/.test(path)) return true;
+  if (method === "POST") return channelWrite.test(path);
+  return method === "GET" && (channelRead.test(path) || path === "/api/chat/bootstrap" || path === "/api/chat/spaces" || path === "/api/member/me");
+}
+
+export function localMessages({ operatorKey, features = {} }) {
+  let handler;
+  const readDirects = async () => (await rt.rooms()).filter((room) => room.kind === "direct");
+  let directList;
+  let directListUntil = 0;
+  function listDirects() {
+    if (!directList || Date.now() >= directListUntil) {
+      directListUntil = Date.now() + 2000;
+      directList = readDirects();
+    }
+    return directList;
+  }
+  let verifiedUntil = 0;
+  return async ({ req, res, url, port, json, readBody }) => {
+    const slack = url.pathname.startsWith("/api/slack/") || url.pathname === "/slack/oauth/callback";
+    if (!slack && !(await rt.sameLocalRuntime())) {
+      return json(res, 409, { error: "Choose the local Scout instance with OPENSCOUT_HOME so its runtime and message history match." });
+    }
+    let body;
+    if (req.method === "POST") {
+      if (!slack && Date.now() >= verifiedUntil) {
+        const status = await rt.readiness(operatorKey());
+        if (!status.canPost) return json(res, 409, { error: status.why });
+        verifiedUntil = Date.now() + 5000;
+      }
+      if (slack && url.pathname.endsWith("/uploads") && /^multipart\/form-data;/i.test(req.headers["content-type"] || "")) {
+        body = Readable.toWeb(req);
+      } else {
+        if (!/^application\/json(?:\s*;|$)/i.test(req.headers["content-type"] || "") && !url.pathname.endsWith("/oauth/disconnect")) {
+          return json(res, 415, { error: "Send JSON from this page." });
+        }
+        let input;
+        try { input = await readBody(req); } catch { return json(res, 400, { error: "Invalid message body." }); }
+        if (!slack && input?.attachments?.length) return json(res, 400, { error: "Native attachments are unavailable in this installation." });
+        body = JSON.stringify(input);
+      }
+    }
+    handler ??= import("@openscout/messages-workspace/server").then(({ createMessagesHandler }) => createMessagesHandler(
+      port,
+      {
+        list: listDirects,
+        async send(roomId, input) {
+          const room = (await rt.rooms()).find((item) => item.id === roomId && item.kind === "direct");
+          if (!room) throw new Error("This direct room is no longer available.");
+          const { key, problem } = operatorKey();
+          if (!key) throw new Error(problem || "Posting is unavailable.");
+          return rt.post({ conversationId: room.id, target: room.askTarget, ...input }, key);
+        },
+      },
+      features,
+    ));
+    const headers = new Headers();
+    for (const name of ["content-type", "accept", "cookie", "origin"]) if (req.headers[name]) headers.set(name, req.headers[name]);
+    const request = new Request(url, { method: req.method, headers, body, ...(body ? { duplex: "half" } : {}) });
+    const response = await (await handler)(request);
+    const outgoing = Object.fromEntries(response.headers);
+    res.writeHead(response.status, { ...outgoing, "cache-control": "no-store", "x-content-type-options": "nosniff" });
+    if (!response.body) return res.end();
+    await pipeline(Readable.fromWeb(response.body), res);
+  };
+}
