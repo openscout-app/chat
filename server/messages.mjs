@@ -4,17 +4,24 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as rt from "./runtime.mjs";
 
-const channelRead = /^\/api\/channels\/[^/]+\/(?:feed|members|search|questions(?:\/history)?|read-state|messages\/[^/]+\/context)$/;
+const channelRead = /^\/api\/channels\/[^/]+\/(?:feed|events|members|search|questions(?:\/history)?|read-state|messages\/[^/]+\/context|asks\/[^/]+\/output)$/;
 const channelWrite = /^\/api\/channels\/[^/]+\/(?:messages|asks|asks\/[^/]+\/cancel|attention|corrections|presence|pins|read-state|reactions(?:\/remove)?|questions\/[^/]+\/respond)$/;
 
 export function messagesRoute(method, path, features = {}) {
   const enableVercelBoard = features.vercelBoard ?? true;
   const enableSlack = features.slack ?? false;
   const enableConnections = features.connections ?? (enableVercelBoard || enableSlack);
-  if (enableConnections && path.startsWith("/api/room-connections/")) return method === "GET" || method === "POST";
-  if (enableSlack && path.startsWith("/api/slack/client/")) return method === "GET" || method === "POST";
+  if (enableConnections && (path === "/api/room-connections" || path.startsWith("/api/room-connections/"))) {
+    return method === "GET" || method === "POST";
+  }
+  if (enableSlack && (path === "/api/slack/client" || path.startsWith("/api/slack/client/"))) {
+    return method === "GET" || method === "POST";
+  }
   if (enableSlack && method === "GET" && path === "/slack/oauth/callback") return true;
-  if (enableVercelBoard && method === "GET" && /^\/api\/vercel-board\/(?:rooms|room|session-reply)$/.test(path)) return true;
+  if (enableVercelBoard) {
+    if (method === "GET" && /^\/api\/vercel-board\/(?:rooms|room|boards|channel|session-reply)$/.test(path)) return true;
+    if (method === "POST" && path === "/api/vercel-board/post") return true;
+  }
   if (method === "POST") return channelWrite.test(path);
   return method === "GET" && (channelRead.test(path) || path === "/api/chat/bootstrap" || path === "/api/chat/spaces" || path === "/api/member/me");
 }
