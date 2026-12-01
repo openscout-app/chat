@@ -90141,19 +90141,13 @@ function HVt({
 const UVt = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   ChatSpaceSurface: FVt
-}, Symbol.toStringTag, { value: "Module" })), ZVt = {};
-throw new Error('Could not resolve "@xterm/xterm" imported by "hudsonkit".');
-const XVt = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+}, Symbol.toStringTag, { value: "Module" })), ZVt = {}, XVt = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: ZVt
-}, Symbol.toStringTag, { value: "Module" })), WVt = {};
-throw new Error('Could not resolve "@xterm/addon-fit" imported by "hudsonkit".');
-const YVt = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+}, Symbol.toStringTag, { value: "Module" })), WVt = {}, YVt = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: WVt
-}, Symbol.toStringTag, { value: "Module" })), GVt = {};
-throw new Error('Could not resolve "@xterm/addon-webgl" imported by "hudsonkit".');
-const KVt = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
+}, Symbol.toStringTag, { value: "Module" })), GVt = {}, KVt = /* @__PURE__ */ Object.freeze(/* @__PURE__ */ Object.defineProperty({
   __proto__: null,
   default: GVt
 }, Symbol.toStringTag, { value: "Module" }));
