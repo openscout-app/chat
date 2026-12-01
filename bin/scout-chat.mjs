@@ -30,6 +30,19 @@ const HELP = `Usage:
 if (args.includes("--help") || args.includes("-h")) { console.log(HELP); process.exit(0); }
 const fail = (m) => { console.error(`scout-chat: ${m}`); process.exit(1); };
 
+// The shared Messages server uses the same Bun runtime as Scout. Re-exec before
+// mutating SCOUT_RUNTIME_URL so the Bun child still knows whether the user passed
+// an explicit runtime override (and runs zero-setup auto-start when they did not).
+if (!process.versions.bun && (!args[0] || args[0].startsWith("-"))) {
+  const bun = findBun();
+  if (!bun) fail("Install Bun from https://bun.sh, then run Scout Chat again.");
+  const child = spawn(bun, process.argv.slice(1), { stdio: "inherit" });
+  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
+  child.on("error", (error) => fail(error.message));
+  child.on("exit", (code, signal) => process.exit(code ?? (signal === "SIGINT" ? 130 : 143)));
+  await new Promise(() => {});
+}
+
 const rt = await import("../server/runtime.mjs");
 const explicitRuntime = Boolean(process.env.SCOUT_RUNTIME_URL || process.env.OPENSCOUT_BROKER_URL);
 process.env.SCOUT_RUNTIME_URL = await rt.launchRuntimeUrl();
@@ -82,17 +95,6 @@ if (args[0] === "connect") {
 }
 
 if (args[0] && !args[0].startsWith("-")) fail(`no command ${args[0]}. See scout-chat --help.`);
-
-// The shared Messages server uses the same Bun runtime as Scout.
-if (!process.versions.bun) {
-  const bun = findBun();
-  if (!bun) fail("Install Bun from https://bun.sh, then run Scout Chat again.");
-  const child = spawn(bun, process.argv.slice(1), { stdio: "inherit" });
-  for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => child.kill(signal));
-  child.on("error", (error) => fail(error.message));
-  child.on("exit", (code, signal) => process.exit(code ?? (signal === "SIGINT" ? 130 : 143)));
-  await new Promise(() => {});
-}
 
 // Zero-setup default: start the local Scout runtime automatically if it isn't answering yet.
 if (!args.includes("--no-setup") && !explicitRuntime && !(await rt.up())) {
