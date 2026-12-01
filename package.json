@@ -30,12 +30,6 @@
     "test": "node --test server/*.test.mjs"
   },
   "dependencies": {
-    "@openscout/messages-workspace": "file:vendor/openscout-messages-workspace-0.1.0.tgz",
-    "@openscout/scout": "^0.6.1",
-    "@openscout/workspace-ui": "file:vendor/openscout-workspace-ui-0.1.1.tgz"
-  },
-  "bundleDependencies": [
-    "@openscout/messages-workspace",
-    "@openscout/workspace-ui"
-  ]
+    "@openscout/scout": "^0.6.1"
+  }
 }

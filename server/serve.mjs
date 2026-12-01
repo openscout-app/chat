@@ -4,13 +4,15 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { workspaceAsset } from "@openscout/workspace-ui/assets";
+import { workspaceAsset } from "../vendor/scout-ui/assets.js";
 import { localMessages, messagesRoute } from "./messages.mjs";
 import { hello } from "./local.mjs";
 import * as rt from "./runtime.mjs";
 import { integrations as defaultIntegrations } from "./integrations.mjs";
 
-const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const PUBLIC = path.join(ROOT, "public");
+const MESSAGES_UI = path.join(ROOT, "vendor", "messages-ui");
 const TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
@@ -139,8 +141,7 @@ export function createServer({ port, key, keyProblem, integrations = defaultInte
       }
       if (p.startsWith("/api/")) return json(res, 404, { error: "no such route" });
       if (req.method === "GET" && (p === "/messages-ui/messages.js" || p === "/messages-ui/messages.css")) {
-        const entry = p.endsWith(".js") ? "client" : "styles";
-        const file = fileURLToPath(import.meta.resolve("@openscout/messages-workspace/" + entry));
+        const file = path.join(MESSAGES_UI, p.endsWith(".js") ? "messages.js" : "messages.css");
         res.writeHead(200, { "content-type": TYPES[path.extname(file)], "cache-control": "no-cache" });
         return fs.createReadStream(file).pipe(res);
       }

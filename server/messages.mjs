@@ -56,7 +56,7 @@ export function localMessages({ operatorKey, features = {} }) {
         body = JSON.stringify(input);
       }
     }
-    handler ??= import("@openscout/messages-workspace/server").then(({ createMessagesHandler }) => createMessagesHandler(
+    handler ??= import("../vendor/messages-ui/portable-messages.mjs").then(({ createMessagesHandler }) => createMessagesHandler(
       port,
       {
         list: listDirects,
