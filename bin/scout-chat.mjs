@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// bunx github:openscout-app/chat [--port 4804] [--no-open] [--no-vercel] [--slack] [--no-setup]
+// bunx github:openscout-app/chat [--port 2428] [--no-open] [--no-vercel] [--slack] [--no-setup]
 // bunx github:openscout-app/chat setup
 // bunx github:openscout-app/chat connect board --team <team> --credential <ref>
 // bunx github:openscout-app/chat connect slack --project <path>
@@ -14,7 +14,7 @@ const args = process.argv.slice(2);
 const opt = (name) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : undefined; };
 const HELP = `Usage:
   scout-chat [--port <n>] [--no-open] [--no-vercel] [--slack] [--no-setup]
-      Your rooms with your agents, at http://localhost:4804: channels, direct conversations, and
+      Your rooms with your agents, at http://localhost:2428: channels, direct conversations, and
       Vercel Board rooms. Automatically starts Scout's local runtime if it isn't up yet.
 
   scout-chat setup

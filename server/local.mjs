@@ -2,7 +2,8 @@
 import { createHash } from "node:crypto";
 import { runtimeUrl } from "./runtime.mjs";
 
-export const FIRST_PORT = 4804;
+// 2428 spells CHAT on a phone keypad (T9).
+export const FIRST_PORT = 2428;
 export const APP = "scout-chat";
 
 export function hello() {
