@@ -16,7 +16,7 @@ const close = (server) => new Promise((resolve) => {
 const api = (port, route) => fetch(`http://127.0.0.1:${port}/api/${route}`).then((r) => r.json());
 
 test("explicit ports are validated without silently falling back", () => {
-  assert.deepEqual(portOptions([], undefined), { first: 4804, strict: false });
+  assert.deepEqual(portOptions([], undefined), { first: 2428, strict: false });
   assert.deepEqual(portOptions([], "65535"), { first: 65535, strict: true });
   assert.deepEqual(portOptions(["--port", "49123"], "43210"), { first: 49123, strict: true });
   assert.deepEqual(portOptions(["--port=49123"], undefined), { first: 49123, strict: true });

@@ -22,7 +22,7 @@ With no rooms yet, **Ask an agent** lists agents whose receive route Chat can co
 
 ## Launcher options
 
-The launcher defaults to http://localhost:4804. Add `--no-open` to skip the browser,
+The launcher defaults to http://localhost:2428 (`2428` = `CHAT` on T9). Add `--no-open` to skip the browser,
 `--no-vercel` to disable Vercel Board rooms, `--slack` to enable Slack, or `--no-setup`
 to skip automatic runtime startup.
 It reuses a listener for the same app and configured runtime (`SCOUT_RUNTIME_URL`),
