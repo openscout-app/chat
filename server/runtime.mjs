@@ -267,17 +267,21 @@ export async function messages(conversationId, { limit = 200, agentName = null, 
   })).sort((a, b) => a.at - b.at);
 }
 
-/** Only an addressed consult asks an agent. Everything else posts to the conversation. */
-export async function post({ conversationId, target, body, requestId = randomUUID() }, key) {
+/** Start a new consult via /v1/deliver when no room exists; otherwise post directly into the existing conversation and wake its target in-place. */
+export async function post({ conversationId, target, body, replyToMessageId, requestId = randomUUID() }, key) {
   const n = await nodeInfo();
   if (!n.keyId) throw new Error("the runtime didn't name its key, so a post can't be signed");
   const id = `chat-${requestId}`;
+  const isNewConsult = Boolean(target && !conversationId);
+  const createdAt = Date.now();
   // The broker fingerprints consult payloads for replay. Leave their timestamp to it.
-  const [p, payload] = target
+  const [p, payload] = isNewConsult
     ? ["/v1/deliver", { id, requestId, requesterId: "operator", requesterNodeId: n.id, targetAgentId: target.id, body,
       intent: "consult", ensureAwake: true, messageMetadata: { source: "scout-chat" } }]
     : ["/v1/messages", { id, requestId, conversationId, actorId: "operator", originNodeId: n.id,
-      class: "agent", body, visibility: "workspace", policy: "durable", createdAt: Date.now(), metadata: { source: "scout-chat" } }];
+      class: "agent", body, ...(replyToMessageId ? { replyToMessageId } : {}),
+      ...(target ? { audience: { notify: [target.id], reason: "direct_message" } } : {}),
+      visibility: "workspace", policy: "durable", createdAt, metadata: { source: "scout-chat" } }];
   const text = JSON.stringify(payload);
   const res = await fetch(`${runtimeUrl()}${p}`, {
     method: "POST",
@@ -292,17 +296,49 @@ export async function post({ conversationId, target, body, requestId = randomUUI
     error.status = res.status;
     throw error;
   }
-  if (target) {
+  if (isNewConsult) {
     const roomId = out.receipt?.conversationId || out.conversation?.id;
     const messageId = out.receipt?.messageId || out.message?.id;
     if (out.kind !== "delivery" || out.accepted !== true || !roomId || !messageId)
       throw new Error(out.reason || "Scout didn't confirm acceptance of the ask.");
     const actualId = out.receipt?.targetAgentId || out.targetAgentId || target.id;
-    return { kind: "ask", requestId, id: messageId, conversationId: roomId,
+    return { kind: "ask", requestId, id: messageId, conversationId: roomId, createdAt,
       agent: actualId === target.id ? target.name : actualId };
   }
   if (out.ok !== true || !out.message?.id) throw new Error("Scout didn't confirm the post.");
-  return { kind: "post", requestId, conversationId, id: out.message.id };
+  if (target) {
+    const invPath = "/v1/invocations";
+    const invText = JSON.stringify({
+      id: `inv-${requestId}`,
+      requesterId: "operator",
+      requesterNodeId: n.id,
+      targetAgentId: target.id,
+      action: "wake",
+      task: body,
+      conversationId,
+      messageId: out.message.id,
+      ensureAwake: true,
+      stream: false,
+      labels: ["steer"],
+      createdAt: Date.now(),
+      metadata: {
+        source: "scout-chat",
+        destinationKind: "conversation",
+        destinationId: conversationId,
+        intent: "steer",
+        relayTarget: target.id,
+        relayMessageId: out.message.id,
+      },
+    });
+    await fetch(`${runtimeUrl()}${invPath}`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...sign(key, { method: "POST", path: invPath, body: invText, destinationKeyId: n.keyId }) },
+      body: invText,
+      redirect: "error",
+      signal: AbortSignal.timeout(10e3),
+    }).then((r) => r.body?.cancel()).catch(() => {});
+  }
+  return { kind: "post", requestId, conversationId, id: out.message.id, createdAt: out.message.createdAt ?? createdAt };
 }
 
 /** Relay both messages and gaps in the upstream stream, even while the browser stays connected. */

@@ -136,10 +136,41 @@ test("receipt names the accepted target and rejects unconfirmed responses on eit
     new URL(url).pathname === "/v1/node" ? { id: "node", card: { keyId: "key" } } : response));
   const input = { target: { id: "requested", name: "Requested" }, requestId: "request", body: "Hello" };
   const key = randomBytes(32).toString("hex");
-  assert.deepEqual(await post(input, key), { kind: "ask", agent: "actual", requestId: "request", conversationId: "room", id: "result" });
+  const askReceipt = await post(input, key);
+  assert.equal(typeof askReceipt.createdAt, "number");
+  assert.deepEqual({ ...askReceipt, createdAt: 0 }, { kind: "ask", agent: "actual", requestId: "request", conversationId: "room", id: "result", createdAt: 0 });
   for (const invalid of [{}, { kind: "delivery", accepted: false }, { kind: "question" }]) {
     response = invalid;
     await assert.rejects(post(input, key), /confirm acceptance/);
     await assert.rejects(post({ ...input, target: null, conversationId: "room" }, key), /confirm the post/);
   }
+});
+
+test("replying inside an existing direct room stays in that conversation and wakes the target in-place", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    const pathname = new URL(url).pathname;
+    const body = init?.body ? JSON.parse(init.body) : null;
+    calls.push({ pathname, body });
+    if (pathname === "/v1/node") return Response.json({ id: "node", card: { keyId: "key" } });
+    if (pathname === "/v1/messages") return Response.json({ ok: true, message: { id: "msg-123", createdAt: 42 } });
+    if (pathname === "/v1/invocations") return Response.json({ accepted: true });
+    throw new Error(`unexpected path: ${pathname}`);
+  });
+  const key = randomBytes(32).toString("hex");
+  const result = await post({
+    conversationId: "chn-existing",
+    target: { id: "session-abc", name: "Podcast Snippets" },
+    body: "Keep this in the same room",
+    replyToMessageId: "msg-parent",
+    requestId: "req-1",
+  }, key);
+  assert.deepEqual(result, { kind: "post", requestId: "req-1", conversationId: "chn-existing", id: "msg-123", createdAt: 42 });
+  assert.deepEqual(calls.map((c) => c.pathname), ["/v1/node", "/v1/messages", "/v1/invocations"]);
+  assert.equal(calls[1].body.conversationId, "chn-existing");
+  assert.equal(calls[1].body.replyToMessageId, "msg-parent");
+  assert.deepEqual(calls[1].body.audience, { notify: ["session-abc"], reason: "direct_message" });
+  assert.equal(calls[2].body.conversationId, "chn-existing");
+  assert.equal(calls[2].body.targetAgentId, "session-abc");
+  assert.equal(calls[2].body.messageId, "msg-123");
 });
