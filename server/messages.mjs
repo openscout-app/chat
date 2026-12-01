@@ -4,8 +4,8 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import * as rt from "./runtime.mjs";
 
-const channelRead = /^\/api\/channels\/[^/]+\/(?:feed|events|members|search|questions(?:\/history)?|read-state|messages\/[^/]+\/context|asks\/[^/]+\/output)$/;
-const channelWrite = /^\/api\/channels\/[^/]+\/(?:messages|asks|asks\/[^/]+\/cancel|attention|corrections|presence|pins|read-state|reactions(?:\/remove)?|questions\/[^/]+\/respond)$/;
+const channelRead = /^\/api\/channels\/[^/]+\/(?:feed|events|members|invites|search|questions(?:\/history)?|read-state|messages\/[^/]+\/context|asks\/[^/]+\/(?:output|execution|approvals))$/;
+const channelWrite = /^\/api\/channels\/[^/]+\/(?:messages|asks|asks\/[^/]+\/(?:cancel|execution|approvals\/decide)|attention|corrections|presence|pins|read-state|reactions(?:\/remove)?|questions\/[^/]+\/respond|members\/revoke|invites(?:\/[^/]+\/revoke)?)$/;
 
 export function messagesRoute(method, path, features = {}) {
   const enableVercelBoard = features.vercelBoard ?? true;
@@ -22,7 +22,7 @@ export function messagesRoute(method, path, features = {}) {
     if (method === "GET" && /^\/api\/vercel-board\/(?:rooms|room|boards|channel|session-reply)$/.test(path)) return true;
     if (method === "POST" && path === "/api/vercel-board/post") return true;
   }
-  if (method === "POST") return channelWrite.test(path);
+  if (method === "POST") return channelWrite.test(path) || path === "/api/chat/channels" || path === "/api/chat/spaces";
   return method === "GET" && (channelRead.test(path) || path === "/api/chat/bootstrap" || path === "/api/chat/spaces" || path === "/api/member/me");
 }
 
@@ -79,11 +79,28 @@ export function localMessages({ operatorKey, features = {} }) {
     ));
     const headers = new Headers();
     for (const name of ["content-type", "accept", "cookie", "origin"]) if (req.headers[name]) headers.set(name, req.headers[name]);
-    const request = new Request(url, { method: req.method, headers, body, ...(body ? { duplex: "half" } : {}) });
-    const response = await (await handler)(request);
-    const outgoing = Object.fromEntries(response.headers);
-    res.writeHead(response.status, { ...outgoing, "cache-control": "no-store", "x-content-type-options": "nosniff" });
-    if (!response.body) return res.end();
-    await pipeline(Readable.fromWeb(response.body), res);
+    const abort = new AbortController();
+    const onClose = () => { if (!res.writableEnded) abort.abort(); };
+    req.on("close", onClose);
+    try {
+      const request = new Request(url, {
+        method: req.method,
+        headers,
+        body,
+        signal: abort.signal,
+        ...(body ? { duplex: "half" } : {}),
+      });
+      const response = await (await handler)(request);
+      if (abort.signal.aborted) return;
+      const outgoing = Object.fromEntries(response.headers);
+      res.writeHead(response.status, { ...outgoing, "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      if (!response.body) return res.end();
+      await pipeline(Readable.fromWeb(response.body), res);
+    } catch (error) {
+      if (abort.signal.aborted || error?.code === "ERR_STREAM_PREMATURE_CLOSE" || error?.name === "AbortError") return;
+      throw error;
+    } finally {
+      req.off("close", onClose);
+    }
   };
 }

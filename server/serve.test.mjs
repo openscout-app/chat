@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { request } from "node:http";
+import { createServer as createHttpServer, request } from "node:http";
+import net from "node:net";
 import { allowedWrite, createServer, sameHost } from "./serve.mjs";
+import { messagesRoute } from "./messages.mjs";
 
 import { createIntegrations } from "./integrations.mjs";
 test("answers only to its own host and port", () => {
@@ -133,4 +135,87 @@ test("thin HTML shell, reusable bundle assets, and feature flags gate routes cle
     assert.match(res.headers.get("content-type") || "", new RegExp(expectedType));
     await res.body?.cancel();
   }
+
+  const voiceCaps = await (await fetch(`${origin}/api/voice/transcription/capabilities`)).json();
+  assert.deepEqual(voiceCaps, { available: false, processing: "on-device", provider: null });
+  assert.ok(messagesRoute("GET", "/api/channels/chn-1/invites"));
+  assert.ok(messagesRoute("POST", "/api/chat/channels"));
+  assert.ok(messagesRoute("POST", "/api/chat/spaces"));
+});
+
+test("proxies same-origin /ws/events upgrades to runtime /trpc and rejects cross-origin upgrades", async (t) => {
+  const upstream = createHttpServer((_req, res) => { res.writeHead(204); res.end(); });
+  let seenUpgradePath = null;
+  const upstreamSockets = new Set();
+  upstream.on("upgrade", (req, socket) => {
+    seenUpgradePath = req.url;
+    upstreamSockets.add(socket);
+    socket.on("close", () => upstreamSockets.delete(socket));
+    socket.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n");
+    socket.on("data", (chunk) => socket.write(chunk));
+  });
+  await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => {
+    for (const s of upstreamSockets) s.destroy();
+    upstream.close(resolve);
+    upstream.closeAllConnections();
+  }));
+  const prevUrl = process.env.SCOUT_RUNTIME_URL;
+  process.env.SCOUT_RUNTIME_URL = `http://127.0.0.1:${upstream.address().port}`;
+  t.after(() => {
+    if (prevUrl === undefined) delete process.env.SCOUT_RUNTIME_URL;
+    else process.env.SCOUT_RUNTIME_URL = prevUrl;
+  });
+
+  const server = createServer({ port: 0 });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve) => { server.close(resolve); server.closeAllConnections(); }));
+  const port = server.address().port;
+
+  const rawUpgrade = (reqPath, origin) => new Promise((resolve, reject) => {
+    const s = net.connect({ host: "127.0.0.1", port }, () => {
+      const headers = [
+        `GET ${reqPath} HTTP/1.1`,
+        `Host: 127.0.0.1:${port}`,
+        "Upgrade: websocket",
+        "Connection: Upgrade",
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+        "Sec-WebSocket-Version: 13",
+      ];
+      if (origin) headers.push(`Origin: ${origin}`);
+      s.write(`${headers.join("\r\n")}\r\n\r\n`);
+    });
+    let buf = "";
+    const onData = (chunk) => {
+      buf += chunk.toString("utf8");
+      if (buf.includes("\r\n\r\n")) {
+        s.off("data", onData);
+        resolve({ head: buf, socket: s });
+      }
+    };
+    s.on("data", onData);
+    s.on("error", reject);
+  });
+
+  // Cross-origin rejected with 403.
+  const evil = await rawUpgrade("/ws/events", "https://evil.example");
+  assert.match(evil.head, /^HTTP\/1\.1 403 /);
+  evil.socket.destroy();
+
+  // Unknown path rejected with 404.
+  const missing = await rawUpgrade("/ws/other", `http://127.0.0.1:${port}`);
+  assert.match(missing.head, /^HTTP\/1\.1 404 /);
+  missing.socket.destroy();
+
+  // Same-origin /ws/events upgrades and echoes through upstream /trpc.
+  const ok = await rawUpgrade("/ws/events?test=1", `http://127.0.0.1:${port}`);
+  assert.match(ok.head, /^HTTP\/1\.1 101 /);
+  assert.equal(seenUpgradePath, "/trpc?test=1");
+  const echoed = await new Promise((resolve, reject) => {
+    ok.socket.once("data", (d) => resolve(d.toString("utf8")));
+    ok.socket.once("error", reject);
+    ok.socket.write("ping-frame");
+  });
+  assert.equal(echoed, "ping-frame");
+  ok.socket.destroy();
 });
