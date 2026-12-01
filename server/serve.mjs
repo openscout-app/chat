@@ -2,6 +2,7 @@
 // reusable @openscout/messages-workspace bundle, and proxies local Scout routes.
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { workspaceAsset } from "../vendor/scout-ui/assets.js";
@@ -43,6 +44,7 @@ export function normalizeFeatures(input = {}) {
 export function createServer({ port, key, keyProblem, integrations = defaultIntegrations, features = {} } = {}) {
   const resolvedFeatures = normalizeFeatures(features);
   const streams = new Set();
+  const wsSockets = new Set();
   const operatorKey = () => (key === undefined && keyProblem === undefined ? rt.readKey() : { key, problem: keyProblem });
   const messages = localMessages({ operatorKey, features: resolvedFeatures });
   let stopFollowing;
@@ -80,6 +82,9 @@ export function createServer({ port, key, keyProblem, integrations = defaultInte
     try {
       if (p === "/api/hello" && req.method === "GET") return json(res, 200, hello());
       if (p === "/api/config" && req.method === "GET") return json(res, 200, resolvedFeatures);
+      if (p === "/api/voice/transcription/capabilities" && req.method === "GET") {
+        return json(res, 200, { available: false, processing: "on-device", provider: null });
+      }
       if (p === "/api/status") return json(res, 200, await rt.readiness(operatorKey()));
       if (p === "/api/integrations" && req.method === "GET") return json(res, 200, await integrations.status());
       const connect = p.match(/^\/api\/integrations\/(board|slack)$/);
@@ -167,6 +172,61 @@ export function createServer({ port, key, keyProblem, integrations = defaultInte
       json(res, down ? 503 : 502, { error: down ? "Scout's runtime isn't answering on this host" : String(e?.message || e) });
     }
   });
+  server.on("upgrade", (req, socket, head) => {
+    const localPort = port || server.address()?.port;
+    if (!sameHost(req.headers.host, localPort) || !allowedWrite(req.headers, localPort)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    const url = new URL(req.url || "/", `http://${req.headers.host}`);
+    if (url.pathname !== "/ws/events" && url.pathname !== "/ws/tail") {
+      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    let upstreamUrl;
+    try { upstreamUrl = new URL(rt.runtimeUrl()); }
+    catch {
+      socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    const upstreamPort = Number(upstreamUrl.port) || (upstreamUrl.protocol === "https:" ? 443 : 80);
+    const upstream = net.connect({ host: upstreamUrl.hostname, port: upstreamPort });
+    let connected = false;
+    wsSockets.add(socket);
+    wsSockets.add(upstream);
+    const cleanup = () => {
+      wsSockets.delete(socket);
+      wsSockets.delete(upstream);
+      if (!socket.destroyed) socket.destroy();
+      if (!upstream.destroyed) upstream.destroy();
+    };
+    upstream.once("connect", () => {
+      connected = true;
+      const lines = [`GET /trpc${url.search} HTTP/1.1`, `Host: ${upstreamUrl.host}`];
+      for (const name of [
+        "upgrade",
+        "connection",
+        "sec-websocket-key",
+        "sec-websocket-version",
+        "sec-websocket-protocol",
+        "sec-websocket-extensions",
+      ]) {
+        const value = req.headers[name];
+        if (typeof value === "string" && value) lines.push(`${name}: ${value}`);
+      }
+      upstream.write(`${lines.join("\r\n")}\r\n\r\n`);
+      if (head?.length) upstream.write(head);
+      upstream.pipe(socket);
+      socket.pipe(upstream);
+    });
+    upstream.on("error", () => {
+      if (!connected && !socket.destroyed) socket.end("HTTP/1.1 502 Bad Gateway\r\nConnection: close\r\n\r\n");
+      cleanup();
+    });
+    socket.on("error", cleanup);
+    socket.on("close", cleanup);
+    upstream.on("close", cleanup);
+  });
   server.on("listening", () => {
     stopFollowing = rt.follow({
       onMessage,
@@ -174,7 +234,11 @@ export function createServer({ port, key, keyProblem, integrations = defaultInte
       onTargets: () => {},
     });
   });
-  server.on("close", () => { stopFollowing?.(); for (const s of streams) s.end(); });
+  server.on("close", () => {
+    stopFollowing?.();
+    for (const s of streams) s.end();
+    for (const s of wsSockets) s.destroy();
+  });
   return server;
 }
 

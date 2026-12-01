@@ -287,7 +287,11 @@ export async function post({ conversationId, target, body, requestId = randomUUI
     signal: AbortSignal.timeout(15e3),
   });
   const out = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(out.error || out.message || `the runtime refused the post (${res.status})`);
+  if (!res.ok) {
+    const error = new Error(out.error || out.message || `the runtime refused the post (${res.status})`);
+    error.status = res.status;
+    throw error;
+  }
   if (target) {
     const roomId = out.receipt?.conversationId || out.conversation?.id;
     const messageId = out.receipt?.messageId || out.message?.id;
