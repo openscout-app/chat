@@ -5,6 +5,9 @@
 // bunx github:openscout-app/chat connect slack --project <path>
 // bunx github:openscout-app/chat status
 import { execFile, spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { findBun, integrations, scoutSetup } from "../server/integrations.mjs";
 
 const args = process.argv.slice(2);
@@ -106,7 +109,30 @@ const features = {
   slack: args.includes("--slack"),
 };
 
+// Align control-plane and support directories with Scout 0.6.1 (~/.openscout/control-plane
+// + Application Support/OpenScout) when 0.6.2's ~/.openscout/state store does not exist yet.
+function alignLocalScoutPaths() {
+  const scoutHome = process.env.OPENSCOUT_HOME?.trim() || path.join(os.homedir(), ".openscout");
+  const v2State = path.join(scoutHome, "state");
+  if (!process.env.OPENSCOUT_CONTROL_HOME) {
+    const v2Db = path.join(v2State, "control-plane", "control-plane.sqlite");
+    const v1Db = path.join(scoutHome, "control-plane", "control-plane.sqlite");
+    if (!fs.existsSync(v2Db) && fs.existsSync(v1Db)) {
+      process.env.OPENSCOUT_CONTROL_HOME = path.join(scoutHome, "control-plane");
+    }
+  }
+  if (!process.env.OPENSCOUT_SUPPORT_DIRECTORY && !process.env.OPENSCOUT_STATE_DIR) {
+    const legacySupport = process.platform === "darwin"
+      ? path.join(os.homedir(), "Library", "Application Support", "OpenScout")
+      : path.join(process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share"), "openscout");
+    if (!fs.existsSync(path.join(v2State, "settings.json")) && fs.existsSync(path.join(legacySupport, "settings.json"))) {
+      process.env.OPENSCOUT_SUPPORT_DIRECTORY = legacySupport;
+    }
+  }
+}
+
 // Pin the runtime selected at launch so reuse and subsequent API calls agree.
+alignLocalScoutPaths();
 process.env.OPENSCOUT_BROKER_INTERNAL_URL = process.env.SCOUT_RUNTIME_URL;
 const { serve } = await import("../server/serve.mjs");
 const { portOptions, start } = await import("../server/local.mjs");

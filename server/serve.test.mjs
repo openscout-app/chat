@@ -112,7 +112,9 @@ test("thin HTML shell, reusable bundle assets, and feature flags gate routes cle
 
   // Disabled integration routes stay 404.
   assert.equal((await fetch(`${origin}/api/vercel-board/rooms`)).status, 404);
+  assert.equal((await fetch(`${origin}/api/vercel-board/boards`)).status, 404);
   assert.equal((await fetch(`${origin}/api/slack/client/status`)).status, 404);
+  assert.equal((await fetch(`${origin}/api/room-connections`)).status, 404);
   assert.equal((await fetch(`${origin}/api/room-connections/status`)).status, 404);
 
   // Thin HTML page and bundled core UI assets serve 200.
